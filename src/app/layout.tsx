@@ -70,6 +70,7 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
+          <div id="bg-stage" className="bg-stage" aria-hidden="true" />
           <LoadingScreen />
           <Particles />
           <AudioEdgePulse />

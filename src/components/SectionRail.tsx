@@ -16,13 +16,17 @@ export default function SectionRail() {
   const [active, setActive] = useState("hero");
 
   useEffect(() => {
-    const onScroll = () => {
-      if (window.scrollY < 80) {
+    let rafId = 0;
+
+    const updateActive = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      if (y < 80) {
         setActive("hero");
         return;
       }
       if (
-        window.innerHeight + Math.round(window.scrollY) >=
+        window.innerHeight + Math.round(y) >=
         document.documentElement.scrollHeight - 40
       ) {
         setActive(WAYPOINTS[WAYPOINTS.length - 1].id);
@@ -40,9 +44,18 @@ export default function SectionRail() {
       setActive(current);
     };
 
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateActive);
+      }
+    };
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+    updateActive();
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   const jumpTo = (id: string) => {

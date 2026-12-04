@@ -42,16 +42,59 @@ export default function CustomCursor() {
 
     document.body.classList.add("custom-cursor-active");
 
+    let animationFrameId = 0;
+    let visible = false;
+
+    const render = () => {
+      const dx = mouse.current.x - ring.current.x;
+      const dy = mouse.current.y - ring.current.y;
+
+      ring.current.x += dx * 0.16;
+      ring.current.y += dy * 0.16;
+
+      if (ringRef.current) {
+        ringRef.current.style.transform = `translate3d(${ring.current.x}px, ${ring.current.y}px, 0)`;
+      }
+
+      // Sleep when ring has caught up to cursor (0% idle CPU)
+      if (Math.abs(dx) < 0.15 && Math.abs(dy) < 0.15) {
+        ring.current.x = mouse.current.x;
+        ring.current.y = mouse.current.y;
+        if (ringRef.current) {
+          ringRef.current.style.transform = `translate3d(${ring.current.x}px, ${ring.current.y}px, 0)`;
+        }
+        animationFrameId = 0;
+        return;
+      }
+
+      animationFrameId = requestAnimationFrame(render);
+    };
+
+    const wakeLoop = () => {
+      if (!animationFrameId) {
+        animationFrameId = requestAnimationFrame(render);
+      }
+    };
+
     const onMouseMove = (e: MouseEvent) => {
       mouse.current.x = e.clientX;
       mouse.current.y = e.clientY;
       if (dotRef.current) {
         dotRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
       }
-      setIsVisible(true);
+      if (!visible) {
+        visible = true;
+        ring.current.x = e.clientX;
+        ring.current.y = e.clientY;
+        setIsVisible(true);
+      }
+      wakeLoop();
     };
 
-    const onMouseLeave = () => setIsVisible(false);
+    const onMouseLeave = () => {
+      visible = false;
+      setIsVisible(false);
+    };
     const onMouseDown = () => setIsClicking(true);
     const onMouseUp = () => setIsClicking(false);
 
@@ -59,19 +102,6 @@ export default function CustomCursor() {
     document.body.addEventListener("mouseleave", onMouseLeave);
     window.addEventListener("mousedown", onMouseDown, { passive: true });
     window.addEventListener("mouseup", onMouseUp, { passive: true });
-
-    let animationFrameId: number;
-    const render = () => {
-      // Smooth interpolation for the outer ring
-      ring.current.x += (mouse.current.x - ring.current.x) * 0.15;
-      ring.current.y += (mouse.current.y - ring.current.y) * 0.15;
-
-      if (ringRef.current) {
-        ringRef.current.style.transform = `translate3d(${ring.current.x}px, ${ring.current.y}px, 0)`;
-      }
-      animationFrameId = requestAnimationFrame(render);
-    };
-    render();
 
     // Hover effect for interactive elements
     const handleMouseOver = (e: MouseEvent) => {

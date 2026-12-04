@@ -15,15 +15,17 @@ const NAV_LINKS = [
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [activeSection, setActiveSection] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [bgmMuted, setBgmMuted] = useState(false);
   const bgmRef = useRef<HTMLAudioElement | null>(null);
+  const bgmMutedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const progressRef = useRef<HTMLDivElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number>(0);
+  const drawFnRef = useRef<(() => void) | null>(null);
   const barColorRef = useRef<string>("#24b1b1");
   const { theme, toggleTheme } = useTheme();
 
@@ -88,6 +90,10 @@ export default function Navbar() {
         ] as const;
 
         const draw = () => {
+          if (document.hidden || bgmMutedRef.current) {
+            animFrameRef.current = 0;
+            return;
+          }
           animFrameRef.current = requestAnimationFrame(draw);
           const canvas = canvasRef.current;
           if (!canvas) return;
@@ -105,8 +111,8 @@ export default function Navbar() {
           const totalW = BAR_W * 6 + GAP * 5;
           const startX = (W - totalW) / 2;
 
+          canvasCtx.fillStyle = barColorRef.current;
           BANDS.forEach(([lo, hi], i) => {
-            // Average of the band's bins
             let sum = 0;
             for (let b = lo; b < hi; b++) sum += dataArray[b];
             const avg = sum / (hi - lo);
@@ -115,7 +121,6 @@ export default function Navbar() {
             const x = startX + i * (BAR_W + GAP);
             const y = H - barH;
 
-            canvasCtx.fillStyle = barColorRef.current;
             canvasCtx.beginPath();
             if (canvasCtx.roundRect) {
               canvasCtx.roundRect(x, y, BAR_W, barH, 1);
@@ -125,15 +130,27 @@ export default function Navbar() {
             canvasCtx.fill();
           });
         };
+        drawFnRef.current = draw;
         draw();
       } catch {
         // Web Audio not available — fallback to CSS animation (keep vizBars)
       }
     };
 
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = 0;
+      } else if (!bgmMutedRef.current && drawFnRef.current && !animFrameRef.current) {
+        drawFnRef.current();
+      }
+    };
+
     window.addEventListener("bgm:start", handleBgmStart);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("bgm:start", handleBgmStart);
+      document.removeEventListener("visibilitychange", onVisibility);
       cancelAnimationFrame(animFrameRef.current);
     };
   }, []);
@@ -142,25 +159,38 @@ export default function Navbar() {
     if (!bgmRef.current) return;
     const nextMuted = !bgmMuted;
     bgmRef.current.muted = nextMuted;
+    bgmMutedRef.current = nextMuted;
     setBgmMuted(nextMuted);
     window.dispatchEvent(new CustomEvent("bgm:mute", { detail: { muted: nextMuted } }));
+    if (nextMuted) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = 0;
+    } else if (drawFnRef.current && !animFrameRef.current) {
+      drawFnRef.current();
+    }
   };
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 40);
+    let rafId = 0;
 
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
-      setScrollProgress(progress);
+    const updateScroll = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setScrolled(y > 40);
+
+      if (progressRef.current) {
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const progress = docHeight > 0 ? Math.min(1, Math.max(0, y / docHeight)) : 0;
+        progressRef.current.style.transform = `scaleX(${progress})`;
+      }
 
       const sections = NAV_LINKS.map((l) => l.href.slice(1));
-      let current = sections[0]; // Default to first section (Home)
+      let current = sections[0];
 
-      if (window.scrollY < 80) {
+      if (y < 80) {
         current = "hero";
       } else if (
-        window.innerHeight + Math.round(window.scrollY) >=
+        window.innerHeight + Math.round(y) >=
         document.documentElement.scrollHeight - 40
       ) {
         current = sections[sections.length - 1];
@@ -176,9 +206,19 @@ export default function Navbar() {
 
       setActiveSection(current);
     };
+
+    const handleScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateScroll);
+      }
+    };
+
     window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll(); // run once on mount
-    return () => window.removeEventListener("scroll", handleScroll);
+    updateScroll();
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, []);
 
   const handleNavClick = (href: string) => {
@@ -190,8 +230,9 @@ export default function Navbar() {
   return (
     <>
       <div
+        ref={progressRef}
         className={styles.scrollProgress}
-        style={{ transform: `scaleX(${scrollProgress})` }}
+        style={{ transform: "scaleX(0)" }}
         aria-hidden="true"
       />
       <header className={`${styles.header} ${scrolled ? styles.scrolled : ""}`}>

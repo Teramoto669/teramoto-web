@@ -17,7 +17,7 @@ interface HudNode {
   size: number;
   baseOpacity: number;
   opacity: number;
-  color: string;
+  color: string; // pre-baked rgb(...) — no per-frame string allocation
   shape: NodeShape;
   pushRatio: number;
 }
@@ -38,19 +38,19 @@ export default function Particles() {
 
     const colors = isLight
       ? [
-          "rgba(26, 95, 122, OPACITY)",
-          "rgba(53, 133, 142, OPACITY)",
-          "rgba(80, 160, 110, OPACITY)",
-          "rgba(94, 129, 133, OPACITY)",
+          "rgb(26, 95, 122)",
+          "rgb(53, 133, 142)",
+          "rgb(80, 160, 110)",
+          "rgb(94, 129, 133)",
         ]
       : [
-          "rgba(36, 177, 177, OPACITY)",
-          "rgba(100, 210, 210, OPACITY)",
-          "rgba(0, 200, 180, OPACITY)",
-          "rgba(255, 240, 228, OPACITY)",
+          "rgb(36, 177, 177)",
+          "rgb(100, 210, 210)",
+          "rgb(0, 200, 180)",
+          "rgb(255, 240, 228)",
         ];
 
-    const lineRGB = isLight ? "26, 95, 122" : "36, 177, 177";
+    const lineColor = isLight ? "rgb(26, 95, 122)" : "rgb(36, 177, 177)";
     const depths = [0.45, 0.72, 1.0];
     const shapes: NodeShape[] = ["square", "square", "diamond", "cross"];
 
@@ -58,9 +58,11 @@ export default function Particles() {
     let height = 0;
     let nodes: HudNode[] = [];
     let rafId = 0;
+    let resizeTimer = 0;
+    let started = Boolean((window as unknown as Record<string, unknown>).__loadingDone);
 
     // Mouse & scroll parallax state
-    const mouse = { x: -9999, y: -9999, radius: 85 };
+    const mouse = { x: -9999, y: -9999, radius: 85, radiusSq: 85 * 85 };
     let lastScrollY = window.scrollY;
     let scrollVelocity = 0;
 
@@ -73,6 +75,11 @@ export default function Particles() {
       ? new Uint8Array(analyser.frequencyBinCount)
       : null;
     let bassSmooth = 0;
+
+    // Reusable line bucket coordinate arrays (zero GC churn per frame)
+    const bucketLow: number[] = [];
+    const bucketMid: number[] = [];
+    const bucketHigh: number[] = [];
 
     const createNode = (): HudNode => {
       const depth = depths[Math.floor(Math.random() * depths.length)];
@@ -107,34 +114,34 @@ export default function Particles() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isMobile = width <= 768;
-      const density = isMobile ? 20000 : isLight ? 10500 : 11500;
-      const count = Math.min(130, Math.max(24, Math.floor((width * height) / density)));
+      const density = isMobile ? 24000 : 18500;
+      const maxCount = isMobile ? 28 : 74;
+      const count = Math.min(maxCount, Math.max(20, Math.floor((width * height) / density)));
       nodes = Array.from({ length: count }, createNode);
     };
 
     const drawNode = (n: HudNode, beatBoost: number) => {
       const s = n.size + beatBoost * 1.1 * n.depth;
-      const alpha = Math.min(1, n.opacity + beatBoost * 0.22);
-      const col = n.color.replace("OPACITY", alpha.toFixed(3));
+      const alpha = n.opacity + beatBoost * 0.22;
+      ctx.globalAlpha = alpha > 1 ? 1 : alpha;
 
       if (n.shape === "square") {
-        ctx.fillStyle = col;
+        ctx.fillStyle = n.color;
         ctx.fillRect(n.x - s, n.y - s, s * 2, s * 2);
       } else if (n.shape === "diamond") {
         const d = s * 1.35;
+        ctx.strokeStyle = n.color;
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(n.x, n.y - d);
         ctx.lineTo(n.x + d, n.y);
         ctx.lineTo(n.x, n.y + d);
         ctx.lineTo(n.x - d, n.y);
         ctx.closePath();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
         ctx.stroke();
       } else {
-        // Sharp HUD crosshair '+'
         const arm = s * 1.5;
-        ctx.strokeStyle = col;
+        ctx.strokeStyle = n.color;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(n.x - arm, n.y);
@@ -160,12 +167,25 @@ export default function Particles() {
       if (bassSmooth < 0.002) bassSmooth = 0;
     };
 
+    const strokeBucket = (coords: number[], alpha: number) => {
+      if (coords.length === 0) return;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      for (let i = 0; i < coords.length; i += 4) {
+        ctx.moveTo(coords[i], coords[i + 1]);
+        ctx.lineTo(coords[i + 2], coords[i + 3]);
+      }
+      ctx.stroke();
+    };
+
     const connectNodes = () => {
-      const maxDist = 122;
+      const maxDist = 126;
       const maxDistSq = maxDist * maxDist;
       const baseLineOpacity = (isLight ? 0.2 : 0.18) + bassSmooth * 0.1;
 
-      ctx.lineWidth = isLight ? 0.75 : 0.65;
+      bucketLow.length = 0;
+      bucketMid.length = 0;
+      bucketHigh.length = 0;
 
       for (let a = 0; a < nodes.length; a++) {
         const pA = nodes[a];
@@ -177,23 +197,28 @@ export default function Particles() {
           const distSq = dx * dx + dy * dy;
 
           if (distSq < maxDistSq) {
-            const maxPush = Math.max(pA.pushRatio, pB.pushRatio);
-            const breakFactor = Math.max(0, 1 - maxPush * 2.4);
-            if (breakFactor <= 0) continue;
+            const maxPush = pA.pushRatio > pB.pushRatio ? pA.pushRatio : pB.pushRatio;
+            if (maxPush >= 0.42) continue;
 
-            const dist = Math.sqrt(distSq);
-            const depthFactor = (pA.depth + pB.depth) * 0.5;
-            const lineOpacity =
-              (1 - dist / maxDist) * baseLineOpacity * breakFactor * depthFactor;
-
-            ctx.beginPath();
-            ctx.strokeStyle = `rgba(${lineRGB}, ${lineOpacity.toFixed(3)})`;
-            ctx.moveTo(pA.x, pA.y);
-            ctx.lineTo(pB.x, pB.y);
-            ctx.stroke();
+            // Classify into 3 opacity tiers without Math.sqrt
+            const ratio = distSq / maxDistSq; // 0 (close) .. 1 (far)
+            if (ratio < 0.28) {
+              bucketHigh.push(pA.x, pA.y, pB.x, pB.y);
+            } else if (ratio < 0.62) {
+              bucketMid.push(pA.x, pA.y, pB.x, pB.y);
+            } else {
+              bucketLow.push(pA.x, pA.y, pB.x, pB.y);
+            }
           }
         }
       }
+
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = isLight ? 0.75 : 0.65;
+      // Only 3 draw calls total per frame instead of hundreds
+      strokeBucket(bucketLow, baseLineOpacity * 0.32);
+      strokeBucket(bucketMid, baseLineOpacity * 0.64);
+      strokeBucket(bucketHigh, baseLineOpacity * 0.95);
     };
 
     const drawStatic = () => {
@@ -202,10 +227,11 @@ export default function Particles() {
         drawNode(nodes[i], 0);
       }
       connectNodes();
+      ctx.globalAlpha = 1;
     };
 
     const animate = () => {
-      if (document.hidden) {
+      if (document.hidden || !started) {
         rafId = 0;
         return;
       }
@@ -213,7 +239,6 @@ export default function Particles() {
       sampleBass();
       ctx.clearRect(0, 0, width, height);
 
-      // Decay scroll velocity smoothly for parallax inertia
       const parallaxShift = scrollVelocity;
       scrollVelocity *= 0.86;
       if (Math.abs(scrollVelocity) < 0.05) scrollVelocity = 0;
@@ -221,28 +246,26 @@ export default function Particles() {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
 
-        // Drift + scroll parallax
         n.x += n.speedX;
         n.y += n.speedY - parallaxShift * n.depth * 0.22;
 
-        // Mouse repulsion
         const dx = n.x - mouse.x;
         const dy = n.y - mouse.y;
-        const dist = Math.hypot(dx, dy);
+        const distSq = dx * dx + dy * dy;
 
-        if (dist < mouse.radius && dist > 0.01) {
+        if (distSq < mouse.radiusSq && distSq > 0.01) {
+          const dist = Math.sqrt(distSq);
           const force = (mouse.radius - dist) / mouse.radius;
-          const angle = Math.atan2(dy, dx);
-          n.vx += Math.cos(angle) * force * 3.4;
-          n.vy += Math.sin(angle) * force * 3.4;
+          const invDist = 1 / dist;
+          n.vx += dx * invDist * force * 3.4;
+          n.vy += dy * invDist * force * 3.4;
 
           const targetSize = n.baseSize + force * 2.4;
           const targetOpacity = Math.min(1, n.baseOpacity + force * 0.45);
           n.size += (targetSize - n.size) * 0.25;
           n.opacity += (targetOpacity - n.opacity) * 0.25;
-          n.pushRatio = Math.max(n.pushRatio, force);
+          if (force > n.pushRatio) n.pushRatio = force;
         } else {
-          // Smooth recovery (no harsh snap)
           n.size += (n.baseSize - n.size) * 0.1;
           n.opacity += (n.baseOpacity - n.opacity) * 0.1;
           n.pushRatio *= 0.88;
@@ -253,7 +276,6 @@ export default function Particles() {
         n.vx *= 0.9;
         n.vy *= 0.9;
 
-        // Wrap cleanly around viewport edges
         if (n.y < -14) n.y = height + 14;
         else if (n.y > height + 14) n.y = -14;
         if (n.x > width + 14) n.x = -14;
@@ -263,7 +285,23 @@ export default function Particles() {
       }
 
       connectNodes();
+      ctx.globalAlpha = 1;
       rafId = requestAnimationFrame(animate);
+    };
+
+    const startIfReady = () => {
+      if (!started) return;
+      if (nodes.length === 0) init();
+      if (reducedMotion) {
+        drawStatic();
+      } else if (!rafId && !document.hidden) {
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+
+    const onLoadingDone = () => {
+      started = true;
+      startIfReady();
     };
 
     const onMouseMove = (e: MouseEvent) => {
@@ -280,13 +318,15 @@ export default function Particles() {
       const currentY = window.scrollY;
       const delta = currentY - lastScrollY;
       lastScrollY = currentY;
-      // Clamp sudden jumps so parallax always feels smooth
       scrollVelocity = Math.max(-45, Math.min(45, scrollVelocity + delta * 0.35));
     };
 
     const onResize = () => {
-      init();
-      if (reducedMotion) drawStatic();
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        init();
+        if (reducedMotion && started) drawStatic();
+      }, 150);
     };
 
     const onAnalyser = (e: Event) => {
@@ -309,21 +349,16 @@ export default function Particles() {
       if (document.hidden) {
         cancelAnimationFrame(rafId);
         rafId = 0;
-      } else if (!reducedMotion && !rafId) {
-        rafId = requestAnimationFrame(animate);
+      } else {
+        startIfReady();
       }
     };
 
-    const startTimeout = setTimeout(() => {
-      init();
-      if (reducedMotion) {
-        drawStatic();
-      } else {
-        rafId = requestAnimationFrame(animate);
-      }
-    }, 40);
+    // Start immediately if loading screen already finished, otherwise wait for loading:done
+    const startTimeout = window.setTimeout(startIfReady, 40);
 
-    window.addEventListener("resize", onResize);
+    window.addEventListener("loading:done", onLoadingDone);
+    window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("mousemove", onMouseMove, { passive: true });
     window.addEventListener("mouseleave", onMouseLeave);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -332,8 +367,10 @@ export default function Particles() {
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      clearTimeout(startTimeout);
+      window.clearTimeout(startTimeout);
+      window.clearTimeout(resizeTimer);
       cancelAnimationFrame(rafId);
+      window.removeEventListener("loading:done", onLoadingDone);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseleave", onMouseLeave);

@@ -52,10 +52,11 @@ function useParticleCanvas(
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animId: number;
+    let animId = 0;
     const particles: Particle[] = [];
-    const COUNT = 80;
-    const MAX_DIST = 140;
+    const COUNT = window.innerWidth <= 768 ? 28 : 50;
+    const MAX_DIST = 135;
+    const MAX_DIST_SQ = MAX_DIST * MAX_DIST;
 
     const resize = () => {
       canvas.width = window.innerWidth;
@@ -92,22 +93,21 @@ function useParticleCanvas(
         ctx.fill();
       }
 
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = `rgba(${particleColor},0.22)`;
+      ctx.beginPath();
       for (let i = 0; i < particles.length; i++) {
         for (let j = i + 1; j < particles.length; j++) {
           const dx = particles[i].x - particles[j].x;
           const dy = particles[i].y - particles[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < MAX_DIST) {
-            const opacity = (1 - dist / MAX_DIST) * 0.35;
-            ctx.beginPath();
+          const distSq = dx * dx + dy * dy;
+          if (distSq < MAX_DIST_SQ) {
             ctx.moveTo(particles[i].x, particles[i].y);
             ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.strokeStyle = `rgba(${particleColor},${opacity})`;
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
           }
         }
       }
+      ctx.stroke();
 
       animId = requestAnimationFrame(draw);
     };
@@ -153,6 +153,8 @@ export default function LoadingScreen() {
     window.dispatchEvent(new CustomEvent("bgm:start"));
 
     setPhase("exiting");
+    (window as unknown as Record<string, unknown>).__loadingDone = true;
+    window.dispatchEvent(new CustomEvent("loading:done"));
     setTimeout(() => setPhase("done"), 800);
   };
 
