@@ -7,13 +7,15 @@ import { useTheme } from "./ThemeProvider";
 const NAV_LINKS = [
   { label: "Home", href: "#hero" },
   { label: "About", href: "#about" },
+  { label: "Craft", href: "#craft" },
   { label: "Projects", href: "#projects" },
-  { label: "GitHub Stats", href: "#stats" },
+  { label: "Stats", href: "#stats" },
   { label: "Contact", href: "#contact" },
 ];
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const [activeSection, setActiveSection] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [bgmPlaying, setBgmPlaying] = useState(false);
@@ -22,7 +24,31 @@ export default function Navbar() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number>(0);
+  const barColorRef = useRef<string>("#24b1b1");
   const { theme, toggleTheme } = useTheme();
+
+  // Keep visualizer bar color synced with theme without calling getComputedStyle per frame
+  useEffect(() => {
+    const color = getComputedStyle(document.documentElement)
+      .getPropertyValue("--text-secondary")
+      .trim();
+    if (color) barColorRef.current = color;
+  }, [theme]);
+
+  // Close mobile menu on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   // ── Real audio visualizer setup ───────────────────────────
   useEffect(() => {
@@ -46,6 +72,9 @@ export default function Navbar() {
         const source = ctx.createMediaElementSource(audio);
         source.connect(analyser);
         analyser.connect(ctx.destination);
+
+        (window as unknown as Record<string, unknown>).__bgmAnalyser = analyser;
+        window.dispatchEvent(new CustomEvent("bgm:analyser", { detail: { analyser } }));
 
         // RAF draw loop
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
@@ -86,11 +115,7 @@ export default function Navbar() {
             const x = startX + i * (BAR_W + GAP);
             const y = H - barH;
 
-            // Read bar color from CSS variable so it follows the current theme
-            const barColor = getComputedStyle(document.documentElement)
-              .getPropertyValue("--text-secondary").trim() || "#24b1b1";
-
-            canvasCtx.fillStyle = barColor;
+            canvasCtx.fillStyle = barColorRef.current;
             canvasCtx.beginPath();
             if (canvasCtx.roundRect) {
               canvasCtx.roundRect(x, y, BAR_W, barH, 1);
@@ -115,37 +140,37 @@ export default function Navbar() {
 
   const toggleBgm = () => {
     if (!bgmRef.current) return;
-    if (bgmMuted) {
-      bgmRef.current.muted = false;
-      setBgmMuted(false);
-    } else {
-      bgmRef.current.muted = true;
-      setBgmMuted(true);
-    }
+    const nextMuted = !bgmMuted;
+    bgmRef.current.muted = nextMuted;
+    setBgmMuted(nextMuted);
+    window.dispatchEvent(new CustomEvent("bgm:mute", { detail: { muted: nextMuted } }));
   };
 
   useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 40);
 
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+      setScrollProgress(progress);
+
       const sections = NAV_LINKS.map((l) => l.href.slice(1));
       let current = sections[0]; // Default to first section (Home)
 
-      if (window.scrollY < 100) {
-        // Guaranteed to be Home at the very top, avoiding image load height shifts on mount
+      if (window.scrollY < 80) {
         current = "hero";
+      } else if (
+        window.innerHeight + Math.round(window.scrollY) >=
+        document.documentElement.scrollHeight - 40
+      ) {
+        current = sections[sections.length - 1];
       } else {
-        const scrollPos = window.scrollY + window.innerHeight / 3;
+        const triggerOffset = Math.min(160, window.innerHeight * 0.25);
         for (const id of sections) {
           const el = document.getElementById(id);
-          if (el && el.offsetTop <= scrollPos) {
+          if (el && el.getBoundingClientRect().top <= triggerOffset) {
             current = id;
           }
-        }
-
-        // If at the absolute bottom, select the last section
-        if (window.innerHeight + Math.round(window.scrollY) >= document.documentElement.scrollHeight - 50) {
-          current = sections[sections.length - 1];
         }
       }
 
@@ -164,6 +189,11 @@ export default function Navbar() {
 
   return (
     <>
+      <div
+        className={styles.scrollProgress}
+        style={{ transform: `scaleX(${scrollProgress})` }}
+        aria-hidden="true"
+      />
       <header className={`${styles.header} ${scrolled ? styles.scrolled : ""}`}>
       <nav className={styles.nav} role="navigation" aria-label="Main navigation">
         {/* Desktop Links */}
@@ -182,6 +212,15 @@ export default function Navbar() {
         </ul>
 
         <div className={styles.navActions}>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("cmdk:open"))}
+            className={`${styles.themeToggle} ${styles.cmdBtn}`}
+            aria-label="Open command palette (Ctrl+K)"
+            title="Quick Jump (Ctrl+K)"
+          >
+            <span className={styles.cmdKey}>⌘K</span>
+          </button>
           {bgmPlaying && (
             <button
               onClick={toggleBgm}

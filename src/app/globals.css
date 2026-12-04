@@ -31,6 +31,9 @@
   /* Backgrounds */
   --bg-base: #001818;
   --bg-overlay: rgba(0, 24, 24, 0.85);
+  --bg-overlay-left: rgba(0, 24, 24, 0.91);
+  --bg-overlay-mid: rgba(0, 24, 24, 0.80);
+  --bg-overlay-right: rgba(0, 24, 24, 0.64);
   --bg-surface: #002424;
   --bg-card: rgba(0, 36, 36, 0.8);
   --bg-glass: rgba(36, 177, 177, 0.06);
@@ -44,6 +47,10 @@
   --border-subtle: rgba(36, 177, 177, 0.15);
   --border-medium: rgba(36, 177, 177, 0.3);
   --border-strong: rgba(36, 177, 177, 0.5);
+
+  /* Button Glow */
+  --btn-shadow: rgba(0, 121, 121, 0.4);
+  --btn-shadow-hover: rgba(36, 177, 177, 0.55);
 
   /* Spacing */
   --container: 1200px;
@@ -103,6 +110,9 @@ html.theme-transition .previewImg {
   /* Backgrounds */
   --bg-base: #E6EEC9;
   --bg-overlay: rgba(230, 238, 201, 0.85);
+  --bg-overlay-left: rgba(230, 238, 201, 0.91);
+  --bg-overlay-mid: rgba(230, 238, 201, 0.80);
+  --bg-overlay-right: rgba(230, 238, 201, 0.64);
   --bg-surface: #C2D099;
   --bg-card: rgba(194, 208, 153, 0.85);
   --bg-glass: rgba(255, 255, 255, 0.8);
@@ -116,6 +126,10 @@ html.theme-transition .previewImg {
   --border-subtle: rgba(53, 133, 142, 0.3);
   --border-medium: rgba(53, 133, 142, 0.5);
   --border-strong: rgba(53, 133, 142, 0.8);
+
+  /* Button Glow */
+  --btn-shadow: rgba(53, 133, 142, 0.3);
+  --btn-shadow-hover: rgba(53, 133, 142, 0.45);
 
   /* Shadows */
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
@@ -149,10 +163,20 @@ body::before {
   height: 100lvh;
   z-index: -1;
   background-color: var(--bg-base);
-  background-image: linear-gradient(var(--bg-overlay), var(--bg-overlay)), url('../image/bg.webp');
+  background-image:
+    linear-gradient(
+      105deg,
+      var(--bg-overlay-left) 0%,
+      var(--bg-overlay-mid) 48%,
+      var(--bg-overlay-right) 100%
+    ),
+    url('../image/bg.webp');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  transform: translate3d(var(--bg-x, 0px), var(--bg-y, 0px), 0) scale(1.03);
+  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 
 /* ---------- Selection ---------- */
@@ -179,10 +203,15 @@ body::before {
   background: var(--secondary);
 }
 
-/* ---------- Links ---------- */
+/* ---------- Links & Focus ---------- */
 a {
   color: inherit;
   text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ---------- Images ---------- */
@@ -202,6 +231,11 @@ img {
 /* ---------- Section ---------- */
 .section {
   padding-block: var(--section-pad);
+}
+
+section[id],
+footer[id] {
+  scroll-margin-top: 5.5rem;
 }
 
 /* ---------- Section Header ---------- */
@@ -247,6 +281,8 @@ img {
 .btn,
 [class*="skillCard"],
 [class*="Navbar_link"],
+[class*="Navbar_themeToggle"],
+[class*="Navbar_hamburger"],
 [class*="Navbar_cta"],
 [class*="Navbar_mobileLink"] {
   position: relative;
@@ -269,6 +305,8 @@ img {
 .btn::before,
 [class*="skillCard"]::before,
 [class*="Navbar_link"]::before,
+[class*="Navbar_themeToggle"]::before,
+[class*="Navbar_hamburger"]::before,
 [class*="Navbar_cta"]::before,
 [class*="Navbar_mobileLink"]::before {
   content: "";
@@ -291,6 +329,8 @@ img {
 .btn:hover::before,
 [class*="skillCard"]:hover::before,
 [class*="Navbar_link"]:hover::before,
+[class*="Navbar_themeToggle"]:hover::before,
+[class*="Navbar_hamburger"]:hover::before,
 [class*="Navbar_cta"]:hover::before,
 [class*="Navbar_mobileLink"]:hover::before {
   opacity: 1;
@@ -350,12 +390,12 @@ img {
 .btn-primary {
   background: linear-gradient(135deg, var(--secondary), var(--primary));
   color: white;
-  box-shadow: 0 4px 16px rgba(21, 145, 220, 0.35);
+  box-shadow: 0 4px 16px var(--btn-shadow);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(21, 145, 220, 0.5);
+  box-shadow: 0 8px 24px var(--btn-shadow-hover);
 }
 
 .btn-ghost {
@@ -495,12 +535,34 @@ img {
   }
 }
 
-.anim-fade-up {
-  animation: fadeUp 0.7s var(--ease) both;
-}
-
 .anim-float {
   animation: floatY 4s ease-in-out infinite;
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal-up,
+  .reveal-left,
+  .reveal-right,
+  .reveal-scale {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .anim-fade-up,
+  .anim-float {
+    animation: none;
+  }
+
+  body::before {
+    transform: none;
+    transition: none;
+  }
 }
 
 /* ---------- Responsive ---------- */

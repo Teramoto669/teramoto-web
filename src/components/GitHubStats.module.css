@@ -89,6 +89,52 @@
   display: block;
 }
 
+/* Remote image loading / fallback */
+.imgFrame {
+  position: relative;
+  width: 100%;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imgSkeleton {
+  position: absolute;
+  inset: 0;
+  min-height: 120px;
+}
+
+.imgLoading {
+  opacity: 0;
+}
+
+.imgLoaded {
+  opacity: 1;
+  transition: opacity 0.35s var(--ease);
+}
+
+.imgFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 120px;
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-family: var(--font-mono);
+}
+
+.fallbackLink {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Contribution Graph */
 .contribWrap {
   margin-bottom: 2rem;

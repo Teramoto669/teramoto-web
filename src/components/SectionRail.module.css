@@ -1,0 +1,105 @@
+/* SectionRail.module.css */
+
+.rail {
+  position: fixed;
+  right: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+}
+
+.track {
+  position: absolute;
+  right: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+.list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.85rem;
+}
+
+.list li {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.2rem 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  transition: color 0.2s var(--ease);
+}
+
+.label {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+  pointer-events: none;
+}
+
+.btn:hover .label,
+.btnActive .label {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.num {
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  opacity: 0.65;
+  transition: opacity 0.2s var(--ease), color 0.2s var(--ease);
+}
+
+.tick {
+  width: 11px;
+  height: 2px;
+  background: var(--border-medium);
+  transition: width 0.25s var(--ease), background 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+
+.btn:hover {
+  color: var(--text-primary);
+}
+
+.btnActive {
+  color: var(--accent);
+}
+
+.btnActive .num {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.btnActive .tick {
+  width: 20px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+@media (max-width: 1320px) {
+  .rail {
+    display: none;
+  }
+}

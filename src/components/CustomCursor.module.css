@@ -49,6 +49,14 @@
   border-color: var(--accent);
 }
 
+.cursorRing.clicking {
+  width: 28px;
+  height: 28px;
+  margin-top: -14px;
+  margin-left: -14px;
+  background-color: var(--accent-glow);
+}
+
 /* 
   Hide default cursor globally when our custom cursor is active.
   We do this via a global class applied to the body so it applies everywhere.

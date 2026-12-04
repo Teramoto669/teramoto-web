@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { GitHubUser } from "@/lib/github";
 import { useTheme } from "./ThemeProvider";
 import styles from "./GitHubStats.module.css";
 import ScrollReveal from "./ScrollReveal";
+
+const emptySubscribe = () => () => {};
 
 interface GitHubStatsProps {
   user: GitHubUser;
@@ -12,13 +14,67 @@ interface GitHubStatsProps {
 
 const USERNAME = "Teramoto669";
 
+interface RemoteStatImageProps {
+  src: string;
+  alt: string;
+  className: string;
+  width: number;
+  height: number;
+  fallbackText: string;
+}
+
+function RemoteStatImage({
+  src,
+  alt,
+  className,
+  width,
+  height,
+  fallbackText,
+}: RemoteStatImageProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className={styles.imgFallback}>
+        <p>{fallbackText}</p>
+        <a
+          href={`https://github.com/${USERNAME}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={styles.fallbackLink}
+        >
+          View on GitHub ↗
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.imgFrame}>
+      {!loaded && <div className={`skeleton ${styles.imgSkeleton}`} aria-hidden="true" />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        className={`${className} ${loaded ? styles.imgLoaded : styles.imgLoading}`}
+        loading="lazy"
+        width={width}
+        height={height}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
 export default function GitHubStats({ user }: GitHubStatsProps) {
   const { theme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const joinYear = new Date(user.created_at).getFullYear();
   const yearsOnGitHub = new Date().getFullYear() - joinYear;
@@ -79,7 +135,7 @@ export default function GitHubStats({ user }: GitHubStatsProps) {
       <div className="container">
         <div className={styles.sectionHead}>
           <ScrollReveal animation="up">
-            <p className="section-label">GitHub Activity</p>
+            <p className="section-label">04 // GitHub Telemetry</p>
             <h2 className="section-title">
               Stats &amp; <span className="gradient-text">Contributions</span>
             </h2>
@@ -107,14 +163,14 @@ export default function GitHubStats({ user }: GitHubStatsProps) {
           <ScrollReveal animation="scale" delay={200}>
             <div className={styles.statsImgWrap}>
               <h3 className={styles.imgTitle}>GitHub Stats</h3>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <RemoteStatImage
+                key={`stats-${titleColor}`}
                 src={`https://github-readme-tera.vercel.app/api?username=${USERNAME}&show_icons=true&theme=transparent&title_color=${titleColor}&text_color=${textColor}&icon_color=${iconColor}&hide_border=true&border_radius=0`}
                 alt={`${user.name ?? USERNAME} GitHub stats`}
                 className={styles.statsImg}
-                loading="lazy"
                 width={450}
                 height={195}
+                fallbackText="GitHub stats card is temporarily unavailable."
               />
             </div>
           </ScrollReveal>
@@ -122,14 +178,14 @@ export default function GitHubStats({ user }: GitHubStatsProps) {
           <ScrollReveal animation="scale" delay={300}>
             <div className={styles.statsImgWrap}>
               <h3 className={styles.imgTitle}>Most Used Languages</h3>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <RemoteStatImage
+                key={`langs-${titleColor}`}
                 src={`https://github-readme-tera.vercel.app/api/top-langs/?username=${USERNAME}&layout=compact&theme=transparent&title_color=${titleColor}&text_color=${textColor}&icon_color=${iconColor}&langs_count=8&hide_border=true&border_radius=0`}
                 alt={`${user.name ?? USERNAME} most used languages`}
                 className={styles.statsImg}
-                loading="lazy"
                 width={300}
                 height={165}
+                fallbackText="Language breakdown is temporarily unavailable."
               />
             </div>
           </ScrollReveal>
@@ -140,14 +196,14 @@ export default function GitHubStats({ user }: GitHubStatsProps) {
           <div className={styles.contribWrap}>
             <h3 className={styles.contribTitle}>Contribution Graph</h3>
             <div className={styles.contribCard}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <RemoteStatImage
+                key={`contrib-${titleColor}`}
                 src={`https://ghchart.rshah.org/${titleColor}/${USERNAME}`}
                 alt={`${user.name ?? USERNAME} GitHub contribution chart`}
                 className={`${styles.contribImg} ${!isLight ? styles.contribImgDark : ""}`}
-                loading="lazy"
                 width={800}
                 height={120}
+                fallbackText="Contribution graph is temporarily unavailable."
               />
             </div>
           </div>
@@ -157,14 +213,14 @@ export default function GitHubStats({ user }: GitHubStatsProps) {
         <ScrollReveal animation="scale" delay={500}>
           <div className={styles.streakWrap}>
             <h3 className={styles.imgTitle}>Streak Stats</h3>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <RemoteStatImage
+              key={`streak-${titleColor}`}
               src={`https://streak-stats.demolab.com?user=${USERNAME}&theme=transparent&background=060d1a00&ring=${titleColor}&fire=${titleColor}&currStreakLabel=${titleColor}&sideNums=${sideNumsColor}&currStreakNum=${sideNumsColor}&sideLabels=${textColor}&dates=${datesColor}&border=${borderColor}&border_radius=0`}
               alt={`${user.name ?? USERNAME} GitHub streak stats`}
               className={styles.streakImg}
-              loading="lazy"
               width={495}
               height={195}
+              fallbackText="Streak stats are temporarily unavailable."
             />
           </div>
         </ScrollReveal>

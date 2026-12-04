@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./LoadingScreen.module.css";
+import { useTheme } from "./ThemeProvider";
 
 /* ── Theme palette ────────────────────────────────────────── */
 const PALETTE = {
@@ -124,21 +125,16 @@ function useParticleCanvas(
 /* ── Component ────────────────────────────────────────────── */
 export default function LoadingScreen() {
   const [phase, setPhase] = useState<"loading" | "ready" | "exiting" | "done">("loading");
-  const [themeKey, setThemeKey] = useState<ThemeKey>("dark");
+  const { theme } = useTheme();
+  const themeKey: ThemeKey = theme === "light" ? "light" : "dark";
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  // Read theme from data-theme attribute (set by inline script before hydration)
-  useEffect(() => {
-    const attr = document.documentElement.getAttribute("data-theme");
-    setThemeKey(attr === "light" ? "light" : "dark");
-  }, []);
 
   const p = PALETTE[themeKey];
   useParticleCanvas(canvasRef, p.particle);
 
   useEffect(() => {
-    const timer = setTimeout(() => setPhase("ready"), 2200);
+    const timer = setTimeout(() => setPhase("ready"), 1700);
     return () => clearTimeout(timer);
   }, []);
 
@@ -168,7 +164,7 @@ export default function LoadingScreen() {
       onClick={handleEnter}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && handleEnter()}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && handleEnter()}
       aria-label="Click to enter"
       style={{ background: p.bg } as React.CSSProperties}
     >
@@ -192,11 +188,11 @@ export default function LoadingScreen() {
             style={{ background: `linear-gradient(90deg, transparent, ${p.accent})` }}
           />
           <h1 className={styles.name}>
-            {"PORTOFOLIO".split("").map((c, i) => (
+            {"PORTFOLIO".split("").map((c, i) => (
               <span
                 key={`portfolio-${i}`}
                 style={{
-                  animationDelay: `${i * 0.07}s`,
+                  animationDelay: `${i * 0.055}s`,
                   backgroundImage: `linear-gradient(135deg, ${p.text} 0%, ${p.accent} 100%)`,
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",

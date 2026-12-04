@@ -1,5 +1,18 @@
 /* Navbar.module.css */
 
+.scrollProgress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transform-origin: left center;
+  z-index: 1005;
+  pointer-events: none;
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
 .header {
   position: fixed;
   top: 1.25rem;
@@ -109,12 +122,25 @@
   align-items: center;
   justify-content: center;
   border-radius: 0;
-  transition: all 0.3s var(--ease);
+  transition: color 0.2s ease, background 0.2s ease;
 }
 
 .themeToggle:hover {
   color: var(--text-primary);
-  background: var(--bg-glass);
+  background: rgba(36, 177, 177, 0.08);
+}
+
+.cmdBtn {
+  width: auto;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+}
+
+.cmdKey {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 /* ── BGM button + visualizer ─────────────────────────────── */
@@ -125,7 +151,7 @@
 
 .bgmBtn:hover {
   color: var(--text-primary);
-  background: var(--bg-glass);
+  background: rgba(36, 177, 177, 0.08);
 }
 
 /* Canvas visualizer — drawn by Web Audio API RAF loop */
@@ -178,7 +204,7 @@
 }
 
 .hamburger:hover {
-  background: rgba(36, 177, 177, 0.1);
+  background: rgba(36, 177, 177, 0.08);
 }
 
 .hamburger span {

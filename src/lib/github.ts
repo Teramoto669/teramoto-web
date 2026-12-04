@@ -91,10 +91,28 @@ async function getContributedRepos(): Promise<GitHubRepo[]> {
 
     if (!res.ok) return [];
 
-    const json = await res.json();
-    const nodes = json.data?.user?.repositoriesContributedTo?.nodes || [];
+    interface GraphQLRepoNode {
+      id: string;
+      name: string;
+      nameWithOwner: string;
+      description: string | null;
+      url: string;
+      stargazerCount: number;
+      forkCount: number;
+      primaryLanguage: { name: string } | null;
+      repositoryTopics?: {
+        nodes?: Array<{ topic: { name: string } }>;
+      };
+      updatedAt: string;
+      homepageUrl: string | null;
+      isFork: boolean;
+      isArchived: boolean;
+    }
 
-    return nodes.map((node: any) => ({
+    const json = await res.json();
+    const nodes: GraphQLRepoNode[] = json.data?.user?.repositoriesContributedTo?.nodes || [];
+
+    return nodes.map((node) => ({
       id: node.id,
       name: node.name,
       full_name: node.nameWithOwner,
@@ -103,12 +121,12 @@ async function getContributedRepos(): Promise<GitHubRepo[]> {
       stargazers_count: node.stargazerCount,
       forks_count: node.forkCount,
       language: node.primaryLanguage?.name || null,
-      topics: node.repositoryTopics?.nodes?.map((n: any) => n.topic.name) || [],
+      topics: node.repositoryTopics?.nodes?.map((n) => n.topic.name) || [],
       updated_at: node.updatedAt,
       homepage: node.homepageUrl,
       fork: node.isFork,
       archived: node.isArchived,
-      watchers_count: 0
+      watchers_count: 0,
     }));
   } catch (e) {
     console.error("Failed to fetch contributed repos via GraphQL:", e);
@@ -116,42 +134,73 @@ async function getContributedRepos(): Promise<GitHubRepo[]> {
   }
 }
 
+const FALLBACK_USER: GitHubUser = {
+  login: GITHUB_USERNAME,
+  name: "Rezha Shahidzinda",
+  bio: "Computer Science Student | Modder",
+  avatar_url: `https://github.com/${GITHUB_USERNAME}.png`,
+  html_url: `https://github.com/${GITHUB_USERNAME}`,
+  public_repos: 0,
+  followers: 0,
+  following: 0,
+  location: "Indonesia",
+  blog: "",
+  company: "",
+  created_at: "2021-01-01T00:00:00Z",
+};
+
 export async function getGitHubUser(): Promise<GitHubUser> {
-  const res = await fetch(`${BASE_URL}/users/${GITHUB_USERNAME}`, {
-    headers: getHeaders(),
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) throw new Error("Failed to fetch GitHub user");
-  return res.json();
+  try {
+    const res = await fetch(`${BASE_URL}/users/${GITHUB_USERNAME}`, {
+      headers: getHeaders(),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) {
+      console.warn(`GitHub user fetch failed (${res.status}), using fallback.`);
+      return FALLBACK_USER;
+    }
+    return res.json();
+  } catch (e) {
+    console.warn("GitHub user fetch error, using fallback:", e);
+    return FALLBACK_USER;
+  }
 }
 
 export async function getGitHubRepos(): Promise<GitHubRepo[]> {
-  const res = await fetch(
-    `${BASE_URL}/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=50`,
-    {
-      headers: getHeaders(),
-      next: { revalidate: 3600 },
+  try {
+    const res = await fetch(
+      `${BASE_URL}/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=50`,
+      {
+        headers: getHeaders(),
+        next: { revalidate: 3600 },
+      }
+    );
+    if (!res.ok) {
+      console.warn(`GitHub repos fetch failed (${res.status}), returning empty list.`);
+      return [];
     }
-  );
-  if (!res.ok) throw new Error("Failed to fetch GitHub repos");
-  
-  let repos: GitHubRepo[] = await res.json();
 
-  // Fetch contributed repos automatically via GraphQL
-  const contributedRepos = await getContributedRepos();
-  
-  // Filter duplicates by id just in case
-  const existingIds = new Set(repos.map(r => r.id));
-  for (const cr of contributedRepos) {
-    if (!existingIds.has(cr.id)) {
-      repos.push(cr);
+    const repos: GitHubRepo[] = await res.json();
+
+    // Fetch contributed repos automatically via GraphQL
+    const contributedRepos = await getContributedRepos();
+
+    // Filter duplicates by id just in case
+    const existingIds = new Set(repos.map((r) => r.id));
+    for (const cr of contributedRepos) {
+      if (!existingIds.has(cr.id)) {
+        repos.push(cr);
+      }
     }
+
+    return repos
+      .filter((r) => !r.fork && !r.archived)
+      .sort((a, b) => b.stargazers_count - a.stargazers_count)
+      .slice(0, 9);
+  } catch (e) {
+    console.warn("GitHub repos fetch error, returning empty list:", e);
+    return [];
   }
-
-  return repos
-    .filter((r) => !r.fork && !r.archived)
-    .sort((a, b) => b.stargazers_count - a.stargazers_count)
-    .slice(0, 9);
 }
 
 export function getLanguageColor(language: string | null): string {

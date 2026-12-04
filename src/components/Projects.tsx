@@ -1,7 +1,6 @@
 "use client";
 
-import Image from "next/image";
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { GitHubRepo } from "@/lib/github";
 import { getLanguageColor } from "@/lib/github";
 import styles from "./Projects.module.css";
@@ -17,9 +16,33 @@ const PINNED_REPOS = ["Web-Aonime", "anikoto-API", "teramoto-web"];
 
 const CUSTOM_DESCRIPTIONS: Record<string, string> = {
   "Web-Aonime": "A modern web application for streaming and discovering anime, built with TypeScript.",
+  "anikoto-API": "An API for scraping and organizing anime data from anikoto.",
   "anikoto-scrap-api": "An API for scraping and organizing anime data from anikoto.",
   "teramoto-web": "My Own Portfolio, where this website you're currently visiting, built with TypeScript and Next.js.",
 };
+
+function normalizeUrl(url: string): string {
+  return url.startsWith("http://") || url.startsWith("https://") ? url : `https://${url}`;
+}
+
+function formatUpdatedDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
+
+function getPreviewUrl(repo: GitHubRepo): string {
+  if (repo.homepage) {
+    return `https://s0.wordpress.com/mshots/v1/${encodeURIComponent(normalizeUrl(repo.homepage))}?w=800&h=450`;
+  }
+  return `https://opengraph.githubassets.com/1/${repo.full_name}`;
+}
 
 function StarIcon() {
   return (
@@ -56,142 +79,67 @@ function PinIcon() {
 }
 
 export default function Projects({ repos }: ProjectsProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [pages, setPages] = useState<number[]>([]);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [selectedLang, setSelectedLang] = useState<string>("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeRepo, setActiveRepo] = useState<GitHubRepo | null>(null);
 
-  // Sort pinned repos to the top
-  const sortedRepos = [...repos].sort((a, b) => {
-    const aPinned = PINNED_REPOS.includes(a.name);
-    const bPinned = PINNED_REPOS.includes(b.name);
-    if (aPinned && !bPinned) return -1;
-    if (!aPinned && bPinned) return 1;
-    return 0;
-  });
+  const languages = useMemo(() => {
+    const langs = Array.from(
+      new Set(repos.map((r) => r.language).filter((l): l is string => Boolean(l)))
+    );
+    return ["All", ...langs];
+  }, [repos]);
 
-  useEffect(() => {
-    const calculatePages = () => {
-      if (!scrollRef.current) return;
-      const containerWidth = scrollRef.current.clientWidth;
-      const childCount = scrollRef.current.children.length;
-      if (childCount === 0) return;
-
-      const firstChild = scrollRef.current.children[0] as HTMLElement;
-      // Get the exact width including the gap by measuring offset difference
-      const cardWidth = childCount > 1
-        ? (scrollRef.current.children[1] as HTMLElement).offsetLeft - firstChild.offsetLeft
-        : firstChild.offsetWidth + 24;
-
-      // How many cards fit perfectly in the viewport?
-      // Math.round prevents fractional sub-pixel scrollbars from turning 2 into 1.
-      const cardsPerView = Math.max(1, Math.round(containerWidth / cardWidth));
-
-      // Calculate how many pages we need
-      const totalPages = Math.ceil(childCount / cardsPerView);
-
-      const newPages = [];
-      for (let i = 0; i < totalPages; i++) {
-        newPages.push(i * cardsPerView);
-      }
-      setPages(newPages);
-
-      // Re-align scroll position to nearest valid page
-      const scrollLeft = scrollRef.current.scrollLeft;
-      let closestPageIdx = 0;
-      let minDiff = Infinity;
-
-      newPages.forEach((startIndex, idx) => {
-        const pageScrollPos = startIndex * cardWidth;
-        const diff = Math.abs(scrollLeft - pageScrollPos);
-        if (diff < minDiff) {
-          minDiff = diff;
-          closestPageIdx = idx;
-        }
-      });
-
-      setActiveIndex(closestPageIdx);
-
-      // Snap to the aligned position without animation during resize
-      scrollRef.current.scrollTo({
-        left: newPages[closestPageIdx] * cardWidth,
-        behavior: "auto"
-      });
-    };
-
-    calculatePages();
-
-    let resizeTimer: NodeJS.Timeout;
-    const handleResize = () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        calculatePages();
-      }, 150);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => {
-      clearTimeout(resizeTimer);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [sortedRepos.length]);
-
-  // Thumbnail refresh logic removed because Next.js revalidation and CDN caching handle this better without breaking mshots.
-
-  const handleScroll = () => {
-    if (!scrollRef.current || pages.length === 0) return;
-    const scrollLeft = scrollRef.current.scrollLeft;
-
-    let closestPageIdx = 0;
-    let minDiff = Infinity;
-
-    const firstChild = scrollRef.current.children[0] as HTMLElement;
-    const childCount = scrollRef.current.children.length;
-    const cardWidth = childCount > 1
-      ? (scrollRef.current.children[1] as HTMLElement).offsetLeft - firstChild.offsetLeft
-      : firstChild.offsetWidth + 24;
-
-    pages.forEach((startIndex, idx) => {
-      const pageScrollPos = startIndex * cardWidth;
-      const diff = Math.abs(scrollLeft - pageScrollPos);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestPageIdx = idx;
-      }
+  const sortedRepos = useMemo(() => {
+    const sorted = [...repos].sort((a, b) => {
+      const aPinned = PINNED_REPOS.includes(a.name);
+      const bPinned = PINNED_REPOS.includes(b.name);
+      if (aPinned && !bPinned) return -1;
+      if (!aPinned && bPinned) return 1;
+      return 0;
     });
 
-    // If we scrolled to the absolute right end, select the last dot
-    if (scrollRef.current.scrollLeft + scrollRef.current.clientWidth >= scrollRef.current.scrollWidth - 10) {
-      closestPageIdx = pages.length - 1;
-    }
+    const q = searchQuery.trim().toLowerCase();
+    return sorted.filter((r) => {
+      const langOk = selectedLang === "All" || r.language === selectedLang;
+      if (!langOk) return false;
+      if (!q) return true;
+      const desc = (r.description || CUSTOM_DESCRIPTIONS[r.name] || "").toLowerCase();
+      return (
+        r.name.toLowerCase().includes(q) ||
+        desc.includes(q) ||
+        (r.language?.toLowerCase().includes(q) ?? false) ||
+        r.topics.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [repos, selectedLang, searchQuery]);
 
-    setActiveIndex(closestPageIdx);
-  };
-
-  const scrollTo = (pageIndex: number) => {
-    if (!scrollRef.current || pages.length === 0) return;
-    const startIndex = pages[pageIndex];
-    const child = scrollRef.current.children[startIndex] as HTMLElement;
-
-    if (child) {
-      child.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-        inline: "start"
-      });
-    }
-  };
+  // Close modal on Escape & lock scroll
+  useEffect(() => {
+    if (!activeRepo) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveRepo(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeRepo]);
 
   return (
     <section id="projects" className="section">
       <div className="container">
         <div className={styles.header}>
           <ScrollReveal animation="up">
-            <p className="section-label">Selected Works</p>
+            <p className="section-label">03 // Selected Works</p>
             <h2 className="section-title">
               Featured <span className="gradient-text">Projects</span>
             </h2>
             <p className="section-subtitle">
-              A curated list of my open-source tools, scripts, and web apps.
+              A curated archive of open-source tools, APIs, and web applications. Click any project to inspect details.
             </p>
           </ScrollReveal>
 
@@ -209,174 +157,300 @@ export default function Projects({ repos }: ProjectsProps) {
           </ScrollReveal>
         </div>
 
-        <ScrollReveal animation="scale" delay={200}>
-          <div className={styles.sliderWrap}>
-
-            {sortedRepos.length === 0 ? (
-              <p className={styles.empty}>No public repositories found.</p>
-            ) : (
-              <div className={styles.carouselWrap}>
-                <div
-                  className={styles.grid}
-                  role="list"
-                  ref={scrollRef}
-                  onScroll={handleScroll}
+        {/* Filter + Search Controls */}
+        <ScrollReveal animation="up" delay={140}>
+          <div className={styles.controlsBar}>
+            <div className={styles.filterBar} role="tablist" aria-label="Filter projects by language">
+              {languages.map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedLang === lang}
+                  className={`${styles.filterBtn} ${selectedLang === lang ? styles.filterBtnActive : ""}`}
+                  onClick={() => setSelectedLang(lang)}
                 >
-                  {sortedRepos.map((repo, index) => {
-                    const isPinned = PINNED_REPOS.includes(repo.name);
+                  {lang !== "All" && (
+                    <span
+                      className={styles.langDot}
+                      style={{ background: getLanguageColor(lang) }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {lang}
+                </button>
+              ))}
+            </div>
 
-                    return (
-                      <article key={repo.id} className={`card ${styles.repoCard} ${isPinned ? styles.pinnedCard : ""}`} role="listitem">
+            <div className={styles.searchWrap}>
+              <span className={styles.searchPrefix} aria-hidden="true">/</span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter repos..."
+                className={styles.searchInput}
+                aria-label="Search repositories"
+              />
+              <span className={styles.countTag}>
+                {sortedRepos.length}/{repos.length}
+              </span>
+            </div>
+          </div>
+        </ScrollReveal>
 
-                        {/* ── Preview Image ── */}
+        {/* Grid */}
+        {sortedRepos.length === 0 ? (
+          <div className={styles.empty}>
+            <p>No repositories match your current filter.</p>
+            {(selectedLang !== "All" || searchQuery) && (
+              <button
+                type="button"
+                className={`btn btn-ghost ${styles.resetBtn}`}
+                onClick={() => {
+                  setSelectedLang("All");
+                  setSearchQuery("");
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className={styles.grid} role="list">
+            {sortedRepos.map((repo, index) => {
+              const isPinned = PINNED_REPOS.includes(repo.name);
+              const description = repo.description || CUSTOM_DESCRIPTIONS[repo.name] || "No description provided.";
+
+              return (
+                <ScrollReveal key={repo.id} animation="up" delay={Math.min(index * 60, 300)}>
+                  <article
+                    className={`card ${styles.repoCard} ${isPinned ? styles.pinnedCard : ""}`}
+                    role="listitem"
+                  >
+                    {isPinned && (
+                      <>
+                        <span className={`${styles.corner} ${styles.tl}`} aria-hidden="true" />
+                        <span className={`${styles.corner} ${styles.br}`} aria-hidden="true" />
+                      </>
+                    )}
+
+                    {/* Preview Image — opens detail modal */}
+                    <button
+                      type="button"
+                      className={styles.previewBtn}
+                      onClick={() => setActiveRepo(repo)}
+                      aria-label={`Inspect ${repo.name} details`}
+                    >
+                      <div className={styles.previewWrap}>
+                        {isPinned && (
+                          <div className={styles.pinnedBadge}>
+                            <PinIcon /> PINNED
+                          </div>
+                        )}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={getPreviewUrl(repo)}
+                          alt={`Preview of ${repo.name}`}
+                          className={styles.previewImg}
+                          loading={index < 3 ? "eager" : "lazy"}
+                          onError={(e) => {
+                            const fallback = `https://opengraph.githubassets.com/1/${repo.full_name}`;
+                            if (e.currentTarget.src !== fallback) {
+                              e.currentTarget.src = fallback;
+                            }
+                          }}
+                        />
+                        <div className={styles.previewOverlay} aria-hidden="true">
+                          <span className={styles.previewViewBtn}>
+                            Inspect Project
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Body */}
+                    <div className={styles.body}>
+                      <div className={styles.repoHeader}>
+                        <button
+                          type="button"
+                          onClick={() => setActiveRepo(repo)}
+                          className={styles.repoNameBtn}
+                        >
+                          {repo.name}
+                        </button>
                         <a
                           href={repo.html_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={styles.previewLink}
+                          className={styles.extLink}
                           aria-label={`Open ${repo.name} on GitHub`}
-                          tabIndex={-1}
+                          title="Open on GitHub"
                         >
-                          <div className={styles.previewWrap}>
-                            {isPinned && (
-                              <div className={styles.pinnedBadge}>
-                                <PinIcon /> Pinned
-                              </div>
-                            )}
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={(() => {
-                                if (repo.homepage) {
-                                  const url = repo.homepage.startsWith("http") ? repo.homepage : `https://${repo.homepage}`;
-                                  return `https://s0.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=600&h=300`;
-                                }
-                                return `https://opengraph.githubassets.com/1/${repo.full_name}`;
-                              })()}
-                              alt={`Preview of ${repo.name}`}
-                              className={styles.previewImg}
-                              loading={index < 2 ? "eager" : "lazy"}
-                            />
-                            <div className={styles.previewOverlay} aria-hidden="true">
-                              <span className={styles.previewViewBtn}>
-                                <ExternalIcon /> View Repo
-                              </span>
-                            </div>
-                          </div>
+                          <ExternalIcon />
                         </a>
+                      </div>
 
-                        {/* ── Body ── */}
-                        <div className={styles.body}>
-                          {/* Header */}
-                          <div className={styles.repoHeader}>
-                            <a
-                              href={repo.html_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.repoName}
-                              aria-label={`Open ${repo.name} on GitHub`}
-                            >
-                              {repo.name}
-                            </a>
-                            <a
-                              href={repo.html_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.extLink}
-                              aria-label="Open in new tab"
-                            >
-                              <ExternalIcon />
-                            </a>
-                          </div>
+                      <p className={styles.repoDesc}>{description}</p>
 
-                          {/* Description */}
-                          <p className={styles.repoDesc}>
-                            {repo.description || CUSTOM_DESCRIPTIONS[repo.name] || "No description provided."}
-                          </p>
-
-                          {/* Topics */}
-                          {repo.topics && repo.topics.length > 0 && (
-                            <div className={styles.topics} aria-label="Topics">
-                              {repo.topics.slice(0, 3).map((t) => (
-                                <span key={t} className={`badge ${styles.topic}`}>{t}</span>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Footer */}
-                          <div className={styles.repoFooter}>
-                            <div className={styles.repoStats}>
-                              {repo.language && (
-                                <span className={styles.lang}>
-                                  <span
-                                    className={styles.langDot}
-                                    style={{ background: getLanguageColor(repo.language) }}
-                                    aria-hidden="true"
-                                  />
-                                  {repo.language}
-                                </span>
-                              )}
-                              <span className={styles.statItem} aria-label={`${repo.stargazers_count} stars`}>
-                                <StarIcon /> {repo.stargazers_count}
-                              </span>
-                              <span className={styles.statItem} aria-label={`${repo.forks_count} forks`}>
-                                <ForkIcon /> {repo.forks_count}
-                              </span>
-                            </div>
-                            {repo.homepage && (
-                              <a
-                                href={repo.homepage}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={styles.liveLink}
-                                aria-label={`Live demo of ${repo.name}`}
-                              >
-                                Live ↗
-                              </a>
-                            )}
-                          </div>
+                      {repo.topics && repo.topics.length > 0 && (
+                        <div className={styles.topics} aria-label="Topics">
+                          {repo.topics.slice(0, 3).map((t) => (
+                            <span key={t} className={`badge ${styles.topic}`}>{t}</span>
+                          ))}
                         </div>
-                      </article>
-                    );
-                  })}
+                      )}
+
+                      <div className={styles.repoFooter}>
+                        <div className={styles.repoStats}>
+                          {repo.language && (
+                            <span className={styles.lang}>
+                              <span
+                                className={styles.langDot}
+                                style={{ background: getLanguageColor(repo.language) }}
+                                aria-hidden="true"
+                              />
+                              {repo.language}
+                            </span>
+                          )}
+                          <span className={styles.statItem} aria-label={`${repo.stargazers_count} stars`}>
+                            <StarIcon /> {repo.stargazers_count}
+                          </span>
+                          <span className={styles.statItem} aria-label={`${repo.forks_count} forks`}>
+                            <ForkIcon /> {repo.forks_count}
+                          </span>
+                        </div>
+
+                        <div className={styles.cardActions}>
+                          {repo.homepage && (
+                            <a
+                              href={normalizeUrl(repo.homepage)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={styles.liveLink}
+                              aria-label={`Live demo of ${repo.name}`}
+                            >
+                              Live ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </ScrollReveal>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Project Detail Modal */}
+      {activeRepo && (
+        <div
+          className={styles.modalBackdrop}
+          onClick={() => setActiveRepo(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${activeRepo.name} details`}
+        >
+          <div className={styles.modalShell} onClick={(e) => e.stopPropagation()}>
+            <span className={`${styles.corner} ${styles.tl}`} aria-hidden="true" />
+            <span className={`${styles.corner} ${styles.tr}`} aria-hidden="true" />
+            <span className={`${styles.corner} ${styles.bl}`} aria-hidden="true" />
+            <span className={`${styles.corner} ${styles.br}`} aria-hidden="true" />
+
+            <div className={styles.modalTop}>
+              <span className={styles.modalPath}>{activeRepo.full_name}</span>
+              <button
+                type="button"
+                className={styles.modalClose}
+                onClick={() => setActiveRepo(null)}
+                aria-label="Close modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className={styles.modalScroll}>
+              <div className={styles.modalPreview}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={getPreviewUrl(activeRepo)}
+                  alt={`Preview of ${activeRepo.name}`}
+                  className={styles.modalImg}
+                  onError={(e) => {
+                    const fallback = `https://opengraph.githubassets.com/1/${activeRepo.full_name}`;
+                    if (e.currentTarget.src !== fallback) {
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
+                />
+              </div>
+
+              <div className={styles.modalBody}>
+                <h3 className={styles.modalTitle}>{activeRepo.name}</h3>
+                <p className={styles.modalDesc}>
+                  {activeRepo.description || CUSTOM_DESCRIPTIONS[activeRepo.name] || "No description provided."}
+                </p>
+
+                <div className={styles.modalMeta}>
+                  {activeRepo.language && (
+                    <span className={styles.metaChip}>
+                      <span
+                        className={styles.langDot}
+                        style={{ background: getLanguageColor(activeRepo.language) }}
+                        aria-hidden="true"
+                      />
+                      {activeRepo.language}
+                    </span>
+                  )}
+                  <span className={styles.metaChip}>
+                    <StarIcon /> {activeRepo.stargazers_count} stars
+                  </span>
+                  <span className={styles.metaChip}>
+                    <ForkIcon /> {activeRepo.forks_count} forks
+                  </span>
+                  {activeRepo.updated_at && (
+                    <span className={styles.metaChip}>
+                      Updated {formatUpdatedDate(activeRepo.updated_at)}
+                    </span>
+                  )}
                 </div>
 
-                {pages.length > 1 && (
-                  <div className={styles.paginationContainer}>
-                    <button
-                      className={styles.arrowBtn}
-                      onClick={() => scrollTo(Math.max(0, activeIndex - 1))}
-                      disabled={activeIndex === 0}
-                      aria-label="Previous page"
-                    >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-                    </button>
-
-                    <div className={styles.pagination}>
-                      {pages.map((_, i) => (
-                        <button
-                          key={i}
-                          className={`${styles.dot} ${i === activeIndex ? styles.dotActive : ""}`}
-                          onClick={() => scrollTo(i)}
-                          aria-label={`Go to page ${i + 1}`}
-                        />
-                      ))}
-                    </div>
-
-                    <button
-                      className={styles.arrowBtn}
-                      onClick={() => scrollTo(Math.min(pages.length - 1, activeIndex + 1))}
-                      disabled={activeIndex === pages.length - 1}
-                      aria-label="Next page"
-                    >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
-                    </button>
+                {activeRepo.topics && activeRepo.topics.length > 0 && (
+                  <div className={styles.modalTopics}>
+                    {activeRepo.topics.map((t) => (
+                      <span key={t} className="badge">{t}</span>
+                    ))}
                   </div>
                 )}
+
+                <div className={styles.modalActions}>
+                  <a
+                    href={activeRepo.html_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary"
+                  >
+                    Open Repository
+                    <ExternalIcon />
+                  </a>
+                  {activeRepo.homepage && (
+                    <a
+                      href={normalizeUrl(activeRepo.homepage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost"
+                    >
+                      Live Demo ↗
+                    </a>
+                  )}
+                </div>
               </div>
-            )}
+            </div>
           </div>
-        </ScrollReveal>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

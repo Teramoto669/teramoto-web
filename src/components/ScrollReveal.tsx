@@ -7,26 +7,38 @@ interface ScrollRevealProps {
   animation?: "up" | "left" | "right" | "scale";
   delay?: number;
   className?: string;
+  once?: boolean;
 }
 
-export default function ScrollReveal({ 
-  children, 
-  animation = "up", 
-  delay = 0, 
-  className = "" 
+export default function ScrollReveal({
+  children,
+  animation = "up",
+  delay = 0,
+  className = "",
+  once = true,
 }: ScrollRevealProps) {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Reduced motion is handled in CSS (globals.css forces .reveal-* visible)
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setIsVisible(entry.isIntersecting);
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          if (once) observer.unobserve(entry.target);
+        } else if (!once) {
+          setIsVisible(false);
+        }
       },
       {
         root: null,
-        rootMargin: "0px",
-        threshold: 0.15,
+        rootMargin: "0px 0px -40px 0px",
+        threshold: 0.1,
       }
     );
 
@@ -36,9 +48,9 @@ export default function ScrollReveal({
     }
 
     return () => {
-      if (currentRef) observer.unobserve(currentRef);
+      observer.disconnect();
     };
-  }, []);
+  }, [once]);
 
   const animationClass = 
     animation === "up" ? "reveal-up" : 
