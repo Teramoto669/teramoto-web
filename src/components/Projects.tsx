@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import type { GitHubRepo } from "@/lib/github";
 import { getLanguageColor } from "@/lib/github";
 import styles from "./Projects.module.css";
@@ -344,113 +345,115 @@ export default function Projects({ repos }: ProjectsProps) {
         )}
       </div>
 
-      {/* Project Detail Modal */}
-      {activeRepo && (
-        <div
-          className={styles.modalBackdrop}
-          onClick={() => setActiveRepo(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${activeRepo.name} details`}
-        >
-          <div className={styles.modalShell} onClick={(e) => e.stopPropagation()}>
-            <span className={`${styles.corner} ${styles.tl}`} aria-hidden="true" />
-            <span className={`${styles.corner} ${styles.tr}`} aria-hidden="true" />
-            <span className={`${styles.corner} ${styles.bl}`} aria-hidden="true" />
-            <span className={`${styles.corner} ${styles.br}`} aria-hidden="true" />
+      {/* Project Detail Modal — portaled to body so position:fixed is always viewport-centered */}
+      {activeRepo &&
+        createPortal(
+          <div
+            className={styles.modalBackdrop}
+            onClick={() => setActiveRepo(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${activeRepo.name} details`}
+          >
+            <div className={styles.modalShell} onClick={(e) => e.stopPropagation()}>
+              <span className={`${styles.corner} ${styles.tl}`} aria-hidden="true" />
+              <span className={`${styles.corner} ${styles.tr}`} aria-hidden="true" />
+              <span className={`${styles.corner} ${styles.bl}`} aria-hidden="true" />
+              <span className={`${styles.corner} ${styles.br}`} aria-hidden="true" />
 
-            <div className={styles.modalTop}>
-              <span className={styles.modalPath}>{activeRepo.full_name}</span>
-              <button
-                type="button"
-                className={styles.modalClose}
-                onClick={() => setActiveRepo(null)}
-                aria-label="Close modal"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className={styles.modalScroll}>
-              <div className={styles.modalPreview}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getPreviewUrl(activeRepo)}
-                  alt={`Preview of ${activeRepo.name}`}
-                  className={styles.modalImg}
-                  onError={(e) => {
-                    const fallback = `https://opengraph.githubassets.com/1/${activeRepo.full_name}`;
-                    if (e.currentTarget.src !== fallback) {
-                      e.currentTarget.src = fallback;
-                    }
-                  }}
-                />
+              <div className={styles.modalTop}>
+                <span className={styles.modalPath}>{activeRepo.full_name}</span>
+                <button
+                  type="button"
+                  className={styles.modalClose}
+                  onClick={() => setActiveRepo(null)}
+                  aria-label="Close modal"
+                >
+                  ✕
+                </button>
               </div>
 
-              <div className={styles.modalBody}>
-                <h3 className={styles.modalTitle}>{activeRepo.name}</h3>
-                <p className={styles.modalDesc}>
-                  {activeRepo.description || CUSTOM_DESCRIPTIONS[activeRepo.name] || "No description provided."}
-                </p>
-
-                <div className={styles.modalMeta}>
-                  {activeRepo.language && (
-                    <span className={styles.metaChip}>
-                      <span
-                        className={styles.langDot}
-                        style={{ background: getLanguageColor(activeRepo.language) }}
-                        aria-hidden="true"
-                      />
-                      {activeRepo.language}
-                    </span>
-                  )}
-                  <span className={styles.metaChip}>
-                    <StarIcon /> {activeRepo.stargazers_count} stars
-                  </span>
-                  <span className={styles.metaChip}>
-                    <ForkIcon /> {activeRepo.forks_count} forks
-                  </span>
-                  {activeRepo.updated_at && (
-                    <span className={styles.metaChip}>
-                      Updated {formatUpdatedDate(activeRepo.updated_at)}
-                    </span>
-                  )}
+              <div className={styles.modalScroll}>
+                <div className={styles.modalPreview}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getPreviewUrl(activeRepo)}
+                    alt={`Preview of ${activeRepo.name}`}
+                    className={styles.modalImg}
+                    onError={(e) => {
+                      const fallback = `https://opengraph.githubassets.com/1/${activeRepo.full_name}`;
+                      if (e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
+                  />
                 </div>
 
-                {activeRepo.topics && activeRepo.topics.length > 0 && (
-                  <div className={styles.modalTopics}>
-                    {activeRepo.topics.map((t) => (
-                      <span key={t} className="badge">{t}</span>
-                    ))}
-                  </div>
-                )}
+                <div className={styles.modalBody}>
+                  <h3 className={styles.modalTitle}>{activeRepo.name}</h3>
+                  <p className={styles.modalDesc}>
+                    {activeRepo.description || CUSTOM_DESCRIPTIONS[activeRepo.name] || "No description provided."}
+                  </p>
 
-                <div className={styles.modalActions}>
-                  <a
-                    href={activeRepo.html_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-primary"
-                  >
-                    Open Repository
-                    <ExternalIcon />
-                  </a>
-                  {activeRepo.homepage && (
+                  <div className={styles.modalMeta}>
+                    {activeRepo.language && (
+                      <span className={styles.metaChip}>
+                        <span
+                          className={styles.langDot}
+                          style={{ background: getLanguageColor(activeRepo.language) }}
+                          aria-hidden="true"
+                        />
+                        {activeRepo.language}
+                      </span>
+                    )}
+                    <span className={styles.metaChip}>
+                      <StarIcon /> {activeRepo.stargazers_count} stars
+                    </span>
+                    <span className={styles.metaChip}>
+                      <ForkIcon /> {activeRepo.forks_count} forks
+                    </span>
+                    {activeRepo.updated_at && (
+                      <span className={styles.metaChip}>
+                        Updated {formatUpdatedDate(activeRepo.updated_at)}
+                      </span>
+                    )}
+                  </div>
+
+                  {activeRepo.topics && activeRepo.topics.length > 0 && (
+                    <div className={styles.modalTopics}>
+                      {activeRepo.topics.map((t) => (
+                        <span key={t} className="badge">{t}</span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className={styles.modalActions}>
                     <a
-                      href={normalizeUrl(activeRepo.homepage)}
+                      href={activeRepo.html_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn btn-ghost"
+                      className="btn btn-primary"
                     >
-                      Live Demo ↗
+                      Open Repository
+                      <ExternalIcon />
                     </a>
-                  )}
+                    {activeRepo.homepage && (
+                      <a
+                        href={normalizeUrl(activeRepo.homepage)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-ghost"
+                      >
+                        Live Demo ↗
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

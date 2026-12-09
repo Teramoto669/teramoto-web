@@ -23,10 +23,14 @@ function subscribeTheme(callback: () => void) {
 }
 
 function getThemeSnapshot(): Theme {
-  const attr = document.documentElement.getAttribute("data-theme");
-  if (attr === "light" || attr === "dark") return attr;
-  const saved = localStorage.getItem("theme");
-  return saved === "light" ? "light" : "dark";
+  try {
+    const attr = document.documentElement.getAttribute("data-theme");
+    if (attr === "light" || attr === "dark") return attr;
+    const saved = localStorage.getItem("theme");
+    return saved === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
 }
 
 function getServerThemeSnapshot(): Theme {

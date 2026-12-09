@@ -1,19 +1,24 @@
 /* AudioEdgePulse.module.css */
 
 .edgeLayer {
-  --bass: 0;
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* 100lvh matches large viewport height so mobile URL bar collapse never creates a bottom gap or jump */
+  height: 100lvh;
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
 }
 
 /* Soft radial vignette glow around all 4 viewport edges */
 .edgeGlow {
   position: absolute;
   inset: 0;
-  opacity: calc(var(--bass) * 0.85);
+  opacity: 0;
   box-shadow:
     inset 0 0 90px 10px var(--accent-glow),
     inset 0 0 28px 2px var(--accent-dim);
@@ -33,8 +38,8 @@
     var(--accent) 50%,
     transparent 100%
   );
-  opacity: calc(var(--bass) * 0.65);
-  transform: scaleY(calc(0.45 + var(--bass) * 0.55));
+  opacity: 0;
+  transform: scaleY(0.45);
   transform-origin: center;
   box-shadow: 0 0 14px var(--accent-glow);
   will-change: opacity, transform;

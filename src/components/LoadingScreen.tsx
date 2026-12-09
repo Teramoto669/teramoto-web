@@ -141,21 +141,29 @@ export default function LoadingScreen() {
   const handleEnter = () => {
     if (phase !== "ready") return;
 
-    if (!audioRef.current) {
-      const audio = new Audio("/bgm.mp3");
-      audio.loop = true;
-      audio.volume = 0.40;
-      audioRef.current = audio;
-    }
-    audioRef.current.play().catch(() => { });
-
-    (window as unknown as Record<string, unknown>).__bgmAudio = audioRef.current;
-    window.dispatchEvent(new CustomEvent("bgm:start"));
-
+    // Always transition out first so audio/WebAudio quirks on mobile can never block entry
     setPhase("exiting");
     (window as unknown as Record<string, unknown>).__loadingDone = true;
     window.dispatchEvent(new CustomEvent("loading:done"));
-    setTimeout(() => setPhase("done"), 800);
+    window.setTimeout(() => setPhase("done"), 800);
+
+    try {
+      if (!audioRef.current) {
+        const audio = new Audio("/bgm.mp3");
+        audio.loop = true;
+        audio.volume = 0.40;
+        audioRef.current = audio;
+      }
+      const playPromise = audioRef.current.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+
+      (window as unknown as Record<string, unknown>).__bgmAudio = audioRef.current;
+      window.dispatchEvent(new CustomEvent("bgm:start"));
+    } catch {
+      // Ignore audio failures on restricted mobile browsers
+    }
   };
 
   if (phase === "done") return null;

@@ -6,11 +6,11 @@ import styles from "./CustomCursor.module.css";
 function subscribeDesktopCursor(callback: () => void) {
   const coarse = window.matchMedia("(pointer: coarse)");
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  coarse.addEventListener("change", callback);
-  reduced.addEventListener("change", callback);
+  coarse.addEventListener?.("change", callback);
+  reduced.addEventListener?.("change", callback);
   return () => {
-    coarse.removeEventListener("change", callback);
-    reduced.removeEventListener("change", callback);
+    coarse.removeEventListener?.("change", callback);
+    reduced.removeEventListener?.("change", callback);
   };
 }
 

@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 import styles from "./AudioEdgePulse.module.css";
 
 export default function AudioEdgePulse() {
-  const layerRef = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -20,8 +22,20 @@ export default function AudioEdgePulse() {
       : null;
 
     const setLevel = (val: number) => {
-      if (layerRef.current) {
-        layerRef.current.style.setProperty("--bass", val.toFixed(3));
+      const glowOpacity = (val * 0.85).toFixed(3);
+      const sideOpacity = (val * 0.65).toFixed(3);
+      const sideTransform = `scaleY(${(0.45 + val * 0.55).toFixed(3)})`;
+
+      if (glowRef.current) {
+        glowRef.current.style.opacity = glowOpacity;
+      }
+      if (leftRef.current) {
+        leftRef.current.style.opacity = sideOpacity;
+        leftRef.current.style.transform = sideTransform;
+      }
+      if (rightRef.current) {
+        rightRef.current.style.opacity = sideOpacity;
+        rightRef.current.style.transform = sideTransform;
       }
     };
 
@@ -111,10 +125,10 @@ export default function AudioEdgePulse() {
   }, []);
 
   return (
-    <div ref={layerRef} className={styles.edgeLayer} aria-hidden="true">
-      <div className={styles.edgeGlow} />
-      <div className={styles.sideLeft} />
-      <div className={styles.sideRight} />
+    <div className={styles.edgeLayer} aria-hidden="true">
+      <div ref={glowRef} className={styles.edgeGlow} />
+      <div ref={leftRef} className={styles.sideLeft} />
+      <div ref={rightRef} className={styles.sideRight} />
     </div>
   );
 }
